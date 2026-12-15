@@ -1074,6 +1074,7 @@
       </form>
 
       <div class="topbar-right">
+        <button class="top-pill" id="topAdminBtn" title="Admin Console — Talk directly to Antigravity" style="display:none;border-color:rgba(244,63,94,0.55);color:#fda4af;">Admin</button>
         <button class="top-pill" id="topAddAppBtn" title="Add any website as an app">+ Add App</button>
         <button class="top-pill" id="topSettingsBtn" title="Settings">&#9881;</button>
         <button class="top-pill" id="trayNetBtn" title="Network Settings">
@@ -1360,16 +1361,56 @@
         </div>
       </div>
       <div id="linksUnlocked" style="display:none;flex-direction:column;flex:1;min-height:0;">
-        <div class="sub-header">
-          <div class="search-box">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input id="linksSearch" type="text" placeholder="Filter 175 mirror domains..." />
+        <div class="sub-header" style="flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;gap:4px;background:var(--bg);padding:3px;border-radius:7px;border:1px solid var(--border);">
+            <button type="button" class="pill active" data-links-tab="surge" id="linksTabSurge">Surge Mirrors</button>
+            <button type="button" class="pill" data-links-tab="dns" id="linksTabDns">DNS Links</button>
           </div>
-          <button class="btn" id="copyAllLinksBtn">Copy All 175</button>
+          <div class="search-box" id="linksSearchWrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="linksSearch" type="text" placeholder="Filter mirror domains..." />
+          </div>
+          <button class="btn" id="copyAllLinksBtn">Copy All</button>
         </div>
-        <div class="scroll-body">
+        <div class="scroll-body" id="linksSurgePane">
           <div class="count-line" id="linksCount">Loading mirrors...</div>
           <div class="links-list" id="linksList"></div>
+        </div>
+        <div class="scroll-body" id="linksDnsPane" style="display:none;">
+          <div class="count-line" id="dnsLinksCount">Loading DNS links...</div>
+          <div class="links-list" id="dnsLinksList"></div>
+          <div style="margin-top:14px;padding:12px 14px;border-radius:9px;background:var(--bg);border:1px solid var(--border);font-size:12px;color:var(--text-2);line-height:1.5;">
+            <strong style="color:var(--text);">Want more FreeDNS domains?</strong> On <a href="https://freedns.afraid.org" target="_blank" rel="noopener noreferrer" style="color:var(--accent);">freedns.afraid.org</a>, create a free subdomain with a <code style="font-family:var(--mono);color:var(--text);">CNAME</code> pointing to <code style="font-family:var(--mono);color:var(--text);">na-west1.surge.sh</code> (or <code style="font-family:var(--mono);color:var(--text);">wisp-server-production-904d33b2.up.railway.app</code>), then Admin can add &amp; publish it from the Admin Console.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMIN CONSOLE (Direct Antigravity Command Channel + DNS Links Manager) -->
+    <div id="tpl-admin" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="sub-header">
+        <span style="font-size:12.5px;font-weight:600;color:#fda4af;">Admin Console &mdash; Direct Line to Antigravity</span>
+        <button type="button" class="btn" id="adminRefreshBtn">Refresh</button>
+      </div>
+      <div class="scroll-body" style="display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);">
+          <div style="font-size:11.5px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Talk Directly to Antigravity</div>
+          <div style="font-size:12px;color:var(--text-2);">Send any instruction below (just like chat). Antigravity polls this channel automatically, executes your request, and replies here.</div>
+          <form id="adminCmdForm" style="display:flex;gap:8px;">
+            <input id="adminCmdInput" type="text" placeholder="Tell Antigravity what to build, fix, or publish..." style="flex:1;height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px;outline:none;" required maxlength="2000" />
+            <button type="submit" class="btn solid" id="adminCmdSendBtn">Send</button>
+          </form>
+          <div id="adminCmdList" style="display:flex;flex-direction:column;gap:8px;margin-top:4px;max-height:280px;overflow-y:auto;"></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);">
+          <div style="font-size:11.5px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Manage DNS Links (FreeDNS / Custom Domains)</div>
+          <form id="adminDnsForm" style="display:flex;flex-wrap:wrap;gap:8px;">
+            <input id="adminDnsDomain" class="mono" type="text" placeholder="e.g. study-math.mooo.com" style="flex:1;min-width:180px;height:34px;padding:0 10px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;" required />
+            <input id="adminDnsLabel" type="text" placeholder="Label (e.g. FreeDNS Mirror)" style="width:170px;height:34px;padding:0 10px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;" />
+            <button type="submit" class="btn solid">Add DNS Link</button>
+          </form>
+          <div id="adminDnsList" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
       </div>
     </div>
@@ -1603,6 +1644,7 @@
       links: `<svg viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="10" fill="#162333"/><path d="M20 28a7 7 0 0 0 10 0l4-4a7 7 0 0 0-10-10l-2 2" fill="none" stroke="#1a9fff" stroke-width="3.2" stroke-linecap="round"/><path d="M28 20a7 7 0 0 0-10 0l-4 4a7 7 0 0 0 10 10l2-2" fill="none" stroke="#93c5fd" stroke-width="3.2" stroke-linecap="round"/></svg>`,
       settings: `<svg viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="10" fill="#1e293b"/><circle cx="24" cy="24" r="5" fill="none" stroke="#cbd5e1" stroke-width="3"/><path d="M24 12v3m0 18v3M12 24h3m18 0h3m-3.5-8.5-2.1 2.1m-10.8 10.8-2.1 2.1m15 0-2.1-2.1M17.6 17.6l-2.1-2.1" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/></svg>`,
       suggestions: `<svg viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="10" fill="#152232"/><path d="M24 12a9 9 0 0 0-5.4 16.2c.8.6 1.4 1.6 1.4 2.6V32h8v-1.2c0-1 .6-2 1.4-2.6A9 9 0 0 0 24 12z" fill="none" stroke="#1a9fff" stroke-width="2.6" stroke-linejoin="round"/><line x1="20" y1="36" x2="28" y2="36" stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+      admin: `<svg viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="10" fill="#2a121a"/><path d="M24 11l11 4.5v8.5c0 6.8-4.7 11.7-11 13.5-6.3-1.8-11-6.7-11-13.5v-8.5L24 11z" fill="none" stroke="#f43f5e" stroke-width="2.6" stroke-linejoin="round"/><polyline points="19 24 22.5 27.5 29.5 20.5" fill="none" stroke="#fda4af" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     };
 
     const BUILTIN_APPS = [
@@ -1612,9 +1654,10 @@
       { id: "games", title: "Games", sub: "303 Titles", w: 960, h: 630, max: false },
       { id: "ai", title: "AI", sub: "Gemini / NIM", w: 960, h: 640, max: false },
       { id: "chat", title: "Chat", sub: "Live Channels", w: 900, h: 610, max: false },
-      { id: "links", title: "Links", sub: "175 Mirrors", w: 780, h: 550, max: false },
-      { id: "settings", title: "Settings", sub: "SteamOS", w: 580, h: 540, max: false },
+      { id: "links", title: "Links", sub: "Mirrors & DNS", w: 780, h: 550, max: false },
+      { id: "settings", title: "Settings", sub: "Preferences", w: 580, h: 540, max: false },
       { id: "suggestions", title: "Suggestions", sub: "Community", w: 860, h: 620, max: false },
+      { id: "admin", title: "Admin Console", sub: "Antigravity Direct", w: 860, h: 640, max: false, adminOnly: true },
     ];
 
     // ===== State =====
@@ -1884,21 +1927,29 @@
     let authMode = "login";
     let activeModal = null;
 
+    function isCurrentAdmin() {
+      return Boolean(currentUser && (currentUser.role === "admin" || (currentUser.username || "").toLowerCase() === "admin"));
+    }
+
     function updateAccountUI() {
+      const topAdminBtn = document.getElementById("topAdminBtn");
       if (currentUser && currentUser.username) {
         const init = (currentUser.username.slice(0, 1) || "?").toUpperCase();
         accountBtn.innerHTML = `<span class="avatar-dot" style="background:${currentUser.color || "#1a9fff"}">${init}</span><span>@${escapeHtml(currentUser.username)}</span>`;
         document.getElementById("greetingTitle").textContent = `Welcome back, ${currentUser.username}`;
-        settingsAccountText.textContent = `Signed in as @${currentUser.username} (cloud sync active)`;
+        settingsAccountText.textContent = `Signed in as @${currentUser.username}${isCurrentAdmin() ? " (Admin)" : " (cloud sync active)"}`;
         settingsLoginBtn.style.display = "none";
         settingsLogoutBtn.style.display = "inline-flex";
+        if (topAdminBtn) topAdminBtn.style.display = isCurrentAdmin() ? "inline-flex" : "none";
       } else {
         accountBtn.textContent = "Sign In";
-        document.getElementById("greetingTitle").textContent = "StudyDesk Library";
+        document.getElementById("greetingTitle").textContent = "StudyDesk";
         settingsAccountText.textContent = "Not signed in (using local storage)";
         settingsLoginBtn.style.display = "inline-flex";
         settingsLogoutBtn.style.display = "none";
+        if (topAdminBtn) topAdminBtn.style.display = "none";
       }
+      renderShelfAndDock();
       if (chatWs && chatWs.readyState === 1 && authToken) {
         chatWs.send(JSON.stringify({ type: "auth", token: authToken }));
       }
@@ -2137,6 +2188,8 @@
         connectChatWs();
       } else if (id === "suggestions") {
         fetchSuggestions();
+      } else if (id === "admin") {
+        loadAdminConsole();
       }
     }
 
@@ -2313,6 +2366,7 @@
       dock.innerHTML = "";
 
       for (const app of BUILTIN_APPS) {
+        if (app.adminOnly && !isCurrentAdmin()) continue;
         const tile = document.createElement("button");
         tile.type = "button";
         tile.className = "app-tile";
@@ -3297,27 +3351,45 @@
       document.getElementById("nativeChatShell").style.display = "flex";
     });
 
-    // ===== Mirror Links (Account-Gated) =====
+    // ===== Mirror Links & DNS Links (Account-Gated) =====
     let MIRROR_DOMAINS = [];
+    let DNS_LINKS = [];
+    let activeLinksTab = "surge";
     const linksLocked = document.getElementById("linksLocked");
     const linksUnlocked = document.getElementById("linksUnlocked");
     const linksList = document.getElementById("linksList");
     const linksCount = document.getElementById("linksCount");
+    const dnsLinksList = document.getElementById("dnsLinksList");
+    const dnsLinksCount = document.getElementById("dnsLinksCount");
+    const linksSurgePane = document.getElementById("linksSurgePane");
+    const linksDnsPane = document.getElementById("linksDnsPane");
     const linksSearch = document.getElementById("linksSearch");
     const copyAllLinksBtn = document.getElementById("copyAllLinksBtn");
+
+    document.querySelectorAll("[data-links-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeLinksTab = btn.dataset.linksTab;
+        document.querySelectorAll("[data-links-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        linksSurgePane.style.display = activeLinksTab === "surge" ? "block" : "none";
+        linksDnsPane.style.display = activeLinksTab === "dns" ? "block" : "none";
+        renderLinks();
+        renderDnsLinks();
+      });
+    });
+
     function getFilteredLinks() {
       const q = linksSearch.value.trim().toLowerCase();
       return MIRROR_DOMAINS.filter((d) => !q || d.toLowerCase().includes(q)).map((d) => ({ domain: d, url: `https://${d}/` }));
     }
     function renderLinks() {
       const items = getFilteredLinks();
-      linksCount.textContent = `${items.length} of ${MIRROR_DOMAINS.length} full-site mirrors`;
+      linksCount.textContent = `${items.length} of ${MIRROR_DOMAINS.length} Surge mirrors`;
       const frag = document.createDocumentFragment();
       items.forEach((item, idx) => {
         const row = document.createElement("div");
         row.className = "link-row" + (item.domain === location.hostname ? " current" : "");
-        row.innerHTML = `<div class="link-info"><span class="link-idx">${String(idx + 1).padStart(3, "0")}</span><a class="link-url" href="${item.url}" target="_blank" rel="noopener noreferrer">${item.domain}</a></div>
-          <div style="display:flex;gap:4px;"><button type="button" class="btn" data-cp="${item.url}">Copy</button><a class="btn" href="${item.url}" target="_blank" rel="noopener noreferrer">Open</a></div>`;
+        row.innerHTML = `<div class="link-info"><span class="link-idx">${String(idx + 1).padStart(3, "0")}</span><a class="link-url" href="${item.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.domain)}</a></div>
+          <div style="display:flex;gap:4px;"><button type="button" class="btn" data-cp="${escapeHtml(item.url)}">Copy</button><a class="btn" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open</a></div>`;
         row.querySelector("[data-cp]").addEventListener("click", async (e) => {
           try { await navigator.clipboard.writeText(item.url); e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy"; }, 1200); } catch {}
         });
@@ -3326,14 +3398,36 @@
       linksList.innerHTML = "";
       linksList.appendChild(frag);
     }
-    linksSearch.addEventListener("input", renderLinks);
+    function renderDnsLinks() {
+      const q = linksSearch.value.trim().toLowerCase();
+      const items = DNS_LINKS.filter((d) => !q || d.domain.toLowerCase().includes(q) || (d.label || "").toLowerCase().includes(q));
+      dnsLinksCount.textContent = `${items.length} DNS / Non-Surge link${items.length === 1 ? "" : "s"}`;
+      const frag = document.createDocumentFragment();
+      items.forEach((item, idx) => {
+        const url = `https://${item.domain}/`;
+        const row = document.createElement("div");
+        row.className = "link-row" + (item.domain === location.hostname ? " current" : "");
+        row.innerHTML = `<div class="link-info"><span class="link-idx">${String(idx + 1).padStart(2, "0")}</span><a class="link-url" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.domain)}</a><span class="sugg-cat" style="margin-left:6px;">${escapeHtml(item.label || item.type || "DNS")}</span></div>
+          <div style="display:flex;gap:4px;"><button type="button" class="btn" data-cp="${escapeHtml(url)}">Copy</button><a class="btn" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open</a></div>`;
+        row.querySelector("[data-cp]").addEventListener("click", async (e) => {
+          try { await navigator.clipboard.writeText(url); e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy"; }, 1200); } catch {}
+        });
+        frag.appendChild(row);
+      });
+      dnsLinksList.innerHTML = "";
+      dnsLinksList.appendChild(frag);
+    }
+    linksSearch.addEventListener("input", () => { renderLinks(); renderDnsLinks(); });
     copyAllLinksBtn.addEventListener("click", async () => {
-      const items = getFilteredLinks();
-      try { await navigator.clipboard.writeText(items.map((x) => x.url).join("\n")); copyAllLinksBtn.textContent = `Copied ${items.length}`; setTimeout(() => { copyAllLinksBtn.textContent = `Copy All ${MIRROR_DOMAINS.length}`; }, 1400); } catch {}
+      const urls = activeLinksTab === "dns"
+        ? DNS_LINKS.map((d) => `https://${d.domain}/`)
+        : getFilteredLinks().map((x) => x.url);
+      try { await navigator.clipboard.writeText(urls.join("\n")); copyAllLinksBtn.textContent = `Copied ${urls.length}`; setTimeout(() => { copyAllLinksBtn.textContent = "Copy All"; }, 1400); } catch {}
     });
     function refreshLinksGate() {
       if (!authToken || !currentUser) {
         MIRROR_DOMAINS = [];
+        DNS_LINKS = [];
         linksLoaded = false;
         linksLocked.style.display = "flex";
         linksUnlocked.style.display = "none";
@@ -3347,10 +3441,10 @@
         fetch(API_BASE + "/api/mirrors", { headers: { Authorization: "Bearer " + authToken } })
           .then((r) => { if (!r.ok) throw new Error("Auth required"); return r.json(); })
           .then((data) => {
-            const list = Array.isArray(data?.mirrors) ? data.mirrors : [];
-            MIRROR_DOMAINS = list;
-            copyAllLinksBtn.textContent = `Copy All ${list.length}`;
+            MIRROR_DOMAINS = Array.isArray(data?.mirrors) ? data.mirrors : [];
+            DNS_LINKS = Array.isArray(data?.dnsLinks) ? data.dnsLinks : [];
             renderLinks();
+            renderDnsLinks();
           })
           .catch(() => {
             linksLoaded = false;
@@ -3358,6 +3452,121 @@
           });
       }
     }
+
+    // ===== Admin Console (Direct Antigravity Command Channel + DNS Links Manager) =====
+    let adminPollTimer = null;
+    document.getElementById("topAdminBtn").addEventListener("click", () => openApp("admin"));
+
+    async function loadAdminConsole() {
+      if (!isCurrentAdmin() || !authToken) return;
+      try {
+        const [cmdRes, dnsRes] = await Promise.all([
+          fetch(API_BASE + "/api/admin/commands", { headers: { Authorization: "Bearer " + authToken } }),
+          fetch(API_BASE + "/api/dns-links", { headers: { Authorization: "Bearer " + authToken } }),
+        ]);
+        if (cmdRes.ok) {
+          const cd = await cmdRes.json();
+          renderAdminCommands(cd.commands || []);
+        }
+        if (dnsRes.ok) {
+          const dd = await dnsRes.json();
+          DNS_LINKS = dd.dnsLinks || [];
+          renderAdminDnsList();
+          renderDnsLinks();
+        }
+      } catch {}
+      if (!adminPollTimer) {
+        adminPollTimer = setInterval(() => {
+          if (winMap.has("admin") && !winMap.get("admin").classList.contains("minimized") && isCurrentAdmin()) {
+            loadAdminConsole();
+          }
+        }, 5000);
+      }
+    }
+
+    function renderAdminCommands(commands) {
+      const el = document.getElementById("adminCmdList");
+      if (!el) return;
+      if (!commands.length) {
+        el.innerHTML = `<div style="font-size:12px;color:var(--text-3);padding:10px 0;">No commands sent yet. Type an instruction above to talk directly to Antigravity!</div>`;
+        return;
+      }
+      const labels = { pending: "Queued for Antigravity", running: "Antigravity Working...", done: "Done", error: "Error" };
+      const clsMap = { pending: "pending", running: "building", done: "shipped", error: "declined" };
+      el.innerHTML = commands.map((c) => `
+        <div class="sugg-row" style="flex-direction:column;gap:6px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+            <span style="font-size:13px;font-weight:600;color:var(--text);">${escapeHtml(c.prompt)}</span>
+            <span class="status-badge ${clsMap[c.status] || "pending"}">${labels[c.status] || escapeHtml(c.status)}</span>
+          </div>
+          ${c.reply ? `<div class="sugg-notes" style="margin:0;white-space:pre-wrap;">${escapeHtml(c.reply)}</div>` : ""}
+          <div style="font-size:11px;color:var(--text-3);">${c.createdAt ? new Date(c.createdAt).toLocaleString() : ""} &middot; ${escapeHtml(c.id)}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderAdminDnsList() {
+      const el = document.getElementById("adminDnsList");
+      if (!el) return;
+      el.innerHTML = "";
+      DNS_LINKS.forEach((d) => {
+        const row = document.createElement("div");
+        row.className = "link-row";
+        row.innerHTML = `<div class="link-info"><span class="link-url">${escapeHtml(d.domain)}</span><span class="sugg-cat" style="margin-left:6px;">${escapeHtml(d.label || d.type || "DNS")}</span></div>
+          <button type="button" class="btn danger" style="height:26px;">Remove</button>`;
+        row.querySelector("button").addEventListener("click", async () => {
+          await fetch(API_BASE + "/api/admin/dns-links/" + encodeURIComponent(d.domain), {
+            method: "DELETE",
+            headers: { Authorization: "Bearer " + authToken },
+          });
+          loadAdminConsole();
+        });
+        el.appendChild(row);
+      });
+    }
+
+    document.getElementById("adminRefreshBtn").addEventListener("click", loadAdminConsole);
+    document.getElementById("adminCmdForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("adminCmdInput");
+      const btn = document.getElementById("adminCmdSendBtn");
+      const prompt = input.value.trim();
+      if (!prompt || !authToken) return;
+      btn.disabled = true;
+      btn.textContent = "Sending...";
+      try {
+        const res = await fetch(API_BASE + "/api/admin/commands", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8", Authorization: "Bearer " + authToken },
+          body: JSON.stringify({ prompt }),
+        });
+        if (res.ok) {
+          input.value = "";
+          await loadAdminConsole();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send";
+      }
+    });
+
+    document.getElementById("adminDnsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const domEl = document.getElementById("adminDnsDomain");
+      const lblEl = document.getElementById("adminDnsLabel");
+      const domain = domEl.value.trim();
+      if (!domain || !authToken) return;
+      const res = await fetch(API_BASE + "/api/admin/dns-links", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=UTF-8", Authorization: "Bearer " + authToken },
+        body: JSON.stringify({ domain, label: lblEl.value.trim() || "FreeDNS Mirror", type: "freedns" }),
+      });
+      if (res.ok) {
+        domEl.value = "";
+        lblEl.value = "";
+        await loadAdminConsole();
+      }
+    });
 
     // ===== Settings Controls =====
     const transportSelect = document.getElementById("transportSelect");
