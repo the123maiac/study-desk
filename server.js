@@ -84,7 +84,6 @@ function seedAdminUser() {
     }
   }
 }
-seedAdminUser();
 
 let saveTimer = null;
 function scheduleSave() {
@@ -108,6 +107,7 @@ function safeEqual(a, b) {
   if (ba.length !== bb.length) return false;
   return crypto.timingSafeEqual(ba, bb);
 }
+seedAdminUser();
 
 function hasOwn(obj, key) {
   return Boolean(obj && Object.prototype.hasOwnProperty.call(obj, key));
