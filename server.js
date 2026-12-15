@@ -27,7 +27,7 @@ const DATA_FILE = path.join("/tmp", "studydesk-store.json");
 const TOKEN_SECRET = process.env.AUTH_SECRET || process.env.NVIDIA_API_KEY || "studydesk-local-secret-v1";
 
 let store = {
-  users: {}, // usernameLower -> { username, salt, hash, color, createdAt, data: { customApps: [], prefs: {} } }
+  users: {}, // usernameLower -> { username, salt, hash, color, role, createdAt, data: { customApps: [], prefs: {} } }
   channels: {
     general: [],
     gaming: [],
@@ -37,6 +37,10 @@ let store = {
     "off-topic": [],
   },
   suggestions: [], // { id, title, description, category, author, votes, voters, status, buildNotes, createdAt, updatedAt, shippedAt }
+  dnsLinks: [
+    { domain: "wisp-server-production-904d33b2.up.railway.app", label: "Railway Direct (Non-Surge)", type: "railway", addedAt: Date.now() },
+  ],
+  adminCommands: [], // { id, prompt, status, reply, createdAt, updatedAt }
 };
 
 function loadStore() {
@@ -46,12 +50,41 @@ function loadStore() {
       if (parsed && parsed.users) store.users = parsed.users;
       if (parsed && parsed.channels) store.channels = { ...store.channels, ...parsed.channels };
       if (parsed && Array.isArray(parsed.suggestions)) store.suggestions = parsed.suggestions;
+      if (parsed && Array.isArray(parsed.dnsLinks) && parsed.dnsLinks.length) store.dnsLinks = parsed.dnsLinks;
+      if (parsed && Array.isArray(parsed.adminCommands)) store.adminCommands = parsed.adminCommands;
     }
   } catch (e) {
     console.error("Failed to load store:", e.message);
   }
 }
 loadStore();
+
+function seedAdminUser() {
+  const adminPass = String(process.env.ADMIN_PASSWORD || "").trim();
+  if (!adminPass) return;
+  const existing = store.users["admin"];
+  if (!existing) {
+    const salt = crypto.randomBytes(16).toString("hex");
+    store.users["admin"] = {
+      username: "admin",
+      salt,
+      hash: hashPassword(adminPass, salt),
+      color: "#f43f5e",
+      role: "admin",
+      createdAt: Date.now(),
+      data: { customApps: [], prefs: {} },
+    };
+    scheduleSave();
+  } else {
+    existing.role = "admin";
+    const expectedHash = hashPassword(adminPass, existing.salt);
+    if (!safeEqual(existing.hash, expectedHash)) {
+      existing.hash = expectedHash;
+      scheduleSave();
+    }
+  }
+}
+seedAdminUser();
 
 let saveTimer = null;
 function scheduleSave() {
@@ -143,7 +176,7 @@ app.post("/api/auth/signup", express.json({ limit: "64kb", type: ["application/j
   scheduleSave();
   res.json({
     token: signToken(user.username),
-    user: { username: user.username, color: user.color, data: user.data },
+    user: { username: user.username, color: user.color, role: user.role || "user", data: user.data },
   });
 });
 
@@ -161,7 +194,7 @@ app.post("/api/auth/login", express.json({ limit: "64kb", type: ["application/js
   }
   res.json({
     token: signToken(user.username),
-    user: { username: user.username, color: user.color, data: user.data || { customApps: [], prefs: {} } },
+    user: { username: user.username, color: user.color, role: user.role || "user", data: user.data || { customApps: [], prefs: {} } },
   });
 });
 
@@ -169,7 +202,7 @@ app.get("/api/auth/me", (req, res) => {
   const user = getAuthUser(req);
   if (!user) return res.status(401).json({ error: "Not signed in." });
   res.json({
-    user: { username: user.username, color: user.color, data: user.data || { customApps: [], prefs: {} } },
+    user: { username: user.username, color: user.color, role: user.role || "user", data: user.data || { customApps: [], prefs: {} } },
   });
 });
 
@@ -196,7 +229,92 @@ app.get("/api/mirrors", (req, res) => {
   if (!user) {
     return res.status(401).json({ error: "Sign up or log in to a StudyDesk account to view mirror links." });
   }
-  res.json({ mirrors: cachedMirrors });
+  res.json({ mirrors: cachedMirrors, dnsLinks: store.dnsLinks || [] });
+});
+
+function hasAdminKey(req) {
+  const adminKey = process.env.SUGGESTION_ADMIN_KEY;
+  const provided = String(req.headers["x-admin-key"] || "").trim();
+  return Boolean(adminKey && provided && safeEqual(provided, adminKey));
+}
+
+function isAdminRequest(req) {
+  if (hasAdminKey(req)) return true;
+  const user = getAuthUser(req);
+  return Boolean(user && (user.role === "admin" || user.username.toLowerCase() === "admin"));
+}
+
+// ========== DNS & ALT LINKS (ADMIN MANAGEABLE) ==========
+app.get("/api/dns-links", (req, res) => {
+  const user = getAuthUser(req);
+  if (!user && !hasAdminKey(req)) {
+    return res.status(401).json({ error: "Sign in to view DNS links." });
+  }
+  res.json({ dnsLinks: store.dnsLinks || [] });
+});
+
+app.post("/api/admin/dns-links", express.json({ limit: "16kb", type: ["application/json", "text/plain"] }), (req, res) => {
+  if (!isAdminRequest(req)) return res.status(403).json({ error: "Admin access required." });
+  const rawDomain = String(req.body?.domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  const label = String(req.body?.label || "FreeDNS Mirror").trim().slice(0, 60);
+  const type = String(req.body?.type || "freedns").trim().toLowerCase().slice(0, 24);
+  if (!rawDomain || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain)) {
+    return res.status(400).json({ error: "Enter a valid domain (e.g. math-notes.mooo.com)." });
+  }
+  if (!Array.isArray(store.dnsLinks)) store.dnsLinks = [];
+  if (!store.dnsLinks.some((d) => d.domain === rawDomain)) {
+    store.dnsLinks.unshift({ domain: rawDomain, label, type, addedAt: Date.now() });
+    scheduleSave();
+  }
+  res.json({ ok: true, dnsLinks: store.dnsLinks });
+});
+
+app.delete("/api/admin/dns-links/:domain", (req, res) => {
+  if (!isAdminRequest(req)) return res.status(403).json({ error: "Admin access required." });
+  const target = String(req.params.domain || "").trim().toLowerCase();
+  store.dnsLinks = (store.dnsLinks || []).filter((d) => d.domain !== target);
+  scheduleSave();
+  res.json({ ok: true, dnsLinks: store.dnsLinks });
+});
+
+// ========== ADMIN DIRECT COMMAND CONSOLE (TALK DIRECTLY TO ANTIGRAVITY) ==========
+app.get("/api/admin/commands", (req, res) => {
+  if (!isAdminRequest(req)) return res.status(403).json({ error: "Admin access required." });
+  res.json({ commands: (store.adminCommands || []).slice(0, 100) });
+});
+
+app.post("/api/admin/commands", express.json({ limit: "32kb", type: ["application/json", "text/plain"] }), (req, res) => {
+  if (!isAdminRequest(req)) return res.status(403).json({ error: "Admin access required." });
+  const prompt = String(req.body?.prompt || "").trim();
+  if (!prompt || prompt.length > 2000) {
+    return res.status(400).json({ error: "Command must be 1-2000 characters." });
+  }
+  const cmd = {
+    id: "cmd_" + crypto.randomBytes(5).toString("hex"),
+    prompt,
+    status: "pending",
+    reply: "",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  if (!Array.isArray(store.adminCommands)) store.adminCommands = [];
+  store.adminCommands.unshift(cmd);
+  if (store.adminCommands.length > 100) store.adminCommands = store.adminCommands.slice(0, 100);
+  scheduleSave();
+  res.status(201).json({ command: cmd });
+});
+
+app.post("/api/admin/commands/:id/reply", express.json({ limit: "64kb", type: ["application/json", "text/plain"] }), (req, res) => {
+  if (!hasAdminKey(req)) return res.status(401).json({ error: "Unauthorized admin key." });
+  const id = String(req.params.id || "").trim();
+  const cmd = (store.adminCommands || []).find((c) => c.id === id);
+  if (!cmd) return res.status(404).json({ error: "Command not found." });
+  const status = String(req.body?.status || "").trim().toLowerCase();
+  if (["pending", "running", "done", "error"].includes(status)) cmd.status = status;
+  if (typeof req.body?.reply === "string") cmd.reply = req.body.reply.slice(0, 4000);
+  cmd.updatedAt = Date.now();
+  scheduleSave();
+  res.json({ ok: true, command: cmd });
 });
 
 // ========== COMMUNITY SUGGESTIONS (CLAUDE -> ANTIGRAVITY PIPELINE) ==========
