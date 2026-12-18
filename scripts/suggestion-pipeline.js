@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * StudyDesk Suggestion Pipeline (Claude Code -> Antigravity Review -> Publish)
+ * StudyDesk Suggestion Autopilot — 100% Claude Code (Build -> Validate -> Self-Fix -> Push -> Publish -> Ship)
  *
  * Usage:
  *   node scripts/suggestion-pipeline.js list
@@ -16,6 +16,7 @@ const { spawnSync, execSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const API_BASE = process.env.STUDYDESK_API || "https://wisp-server-production-904d33b2.up.railway.app";
+const PRIMARY_SURGE_DOMAIN = process.env.STUDYDESK_SURGE_DOMAIN || "algebra-notes-2026.surge.sh";
 
 function loadAdminKey() {
   if (process.env.SUGGESTION_ADMIN_KEY) return process.env.SUGGESTION_ADMIN_KEY.trim();
@@ -61,14 +62,18 @@ function validateRepo() {
     issues.push(`server.js syntax error: ${(srv.stderr || srv.stdout || "").trim()}`);
   }
 
-  // 2. public/index.html inline script syntax & zero backdrop-filter check
+  // 2. public/index.html inline script syntax & duplicate IDs check
   const htmlPath = path.join(ROOT, "public", "index.html");
   if (fs.existsSync(htmlPath)) {
     const html = fs.readFileSync(htmlPath, "utf8");
-    const blurMatches = html.match(/backdrop-filter\s*:/gi) || [];
-    if (blurMatches.length > 0) {
-      issues.push(`public/index.html contains ${blurMatches.length} backdrop-filter rule(s) (forbidden for WebGL FPS).`);
+    const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]).filter((id) => !id.includes("${"));
+    const counts = {};
+    for (const id of ids) counts[id] = (counts[id] || 0) + 1;
+    const dups = Object.entries(counts).filter(([, c]) => c > 1).map(([k]) => k);
+    if (dups.length > 0) {
+      issues.push(`public/index.html has duplicate DOM IDs: ${dups.join(", ")}`);
     }
+
     const lines = html.split(/\r?\n/);
     const sIdx = lines.findIndex((l) => l.trim() === "<script>" || l.trim() === '<script type="module">');
     const eIdx = lines.lastIndexOf("  </script>");
@@ -87,11 +92,37 @@ function validateRepo() {
   return issues;
 }
 
-function postToBridge(from, to, message) {
-  spawnSync(process.execPath, [path.join(ROOT, "scripts", "agent-bridge.js"), "post", from, to, message], {
-    cwd: ROOT,
-    stdio: "inherit",
-  });
+function invokeClaude(prompt) {
+  const isWin = process.platform === "win32";
+  const claudeCmd = isWin ? "claude.cmd" : "claude";
+  return spawnSync(
+    claudeCmd,
+    ["-p", "--permission-mode", "acceptEdits"],
+    { cwd: ROOT, input: prompt, encoding: "utf8", shell: isWin, maxBuffer: 10 * 1024 * 1024 }
+  );
+}
+
+function publishChanges(item) {
+  const status = execSync("git status --porcelain public server.js", { cwd: ROOT, encoding: "utf8" }).trim();
+  if (!status) return { pushed: false, deployed: [] };
+
+  const safeTitle = item.title.replace(/["`$\\]/g, "").slice(0, 60);
+  execSync("git add public server.js", { cwd: ROOT, stdio: "inherit" });
+  execSync(`git commit -m "Suggestion ${item.id}: ${safeTitle}"`, { cwd: ROOT, stdio: "inherit" });
+  execSync("git push origin main", { cwd: ROOT, stdio: "inherit" });
+
+  const deployed = [];
+  const isWin = process.platform === "win32";
+  for (const domain of [PRIMARY_SURGE_DOMAIN, "englishmathlearn.surge.sh"]) {
+    const r = spawnSync(isWin ? "surge.cmd" : "surge", ["public", domain], {
+      cwd: ROOT,
+      encoding: "utf8",
+      shell: isWin,
+      timeout: 60000,
+    });
+    if (r.status === 0) deployed.push(`https://${domain}`);
+  }
+  return { pushed: true, deployed };
 }
 
 async function runBuild(targetId) {
@@ -105,16 +136,16 @@ async function runBuild(targetId) {
     return null;
   }
 
-  console.log(`\n>>> Picking up suggestion ${item.id}: "${item.title}" (${item.category}, ${item.votes} votes)`);
-  await setSuggestionStatus(item.id, "building", "Claude Code is implementing this suggestion...");
+  console.log(`\n>>> [Claude Autopilot] Picking up ${item.id}: "${item.title}" (${item.category}, ${item.votes} votes)`);
+  await setSuggestionStatus(item.id, "building", "Claude Code is building this suggestion...");
 
   const prompt = [
-    `You are building a user-submitted feature suggestion for StudyDesk OS in ${ROOT}.`,
-    `Read CLAUDE.md first and strictly follow all project rules:`,
-    `- ZERO backdrop-filter: blur anywhere in CSS.`,
-    `- Keep all existing DOM IDs, Scramjet proxy logic, StudyDesk Account auth/sync, account-gated Links, Discord-style Chat, Add-App modal, Suggestions app, and MC/GD lazy-unload hooks intact.`,
-    `- No emojis as UI icons; use crisp inline SVGs.`,
+    `You are the autonomous builder for StudyDesk OS in ${ROOT}.`,
+    `Read CLAUDE.md first and follow all project rules:`,
+    `- Keep all existing DOM IDs, Scramjet proxy logic, StudyDesk Account auth/sync (keep text/plain preflight-free auth), account-gated Links, Discord-style Chat, Add-App modal, Suggestions app, Admin Console, and MC/GD lazy-unload hooks intact.`,
+    `- Do NOT create duplicate DOM IDs.`,
     `- Never hardcode secrets or API keys.`,
+    `- Do NOT put backdrop-filter on full-screen MC/GD iframe containers.`,
     ``,
     `User Suggestion (${item.id}):`,
     `- Category: ${item.category}`,
@@ -122,49 +153,60 @@ async function runBuild(targetId) {
     `- Author: ${item.author}`,
     `- Description: ${item.description}`,
     ``,
-    `Implement this suggestion cleanly and minimally. Do NOT run git push or surge deploy (Antigravity will review, fix bugs, and publish).`,
-    `At the end, output a short 2-4 bullet summary of what you changed.`,
+    `Implement this suggestion cleanly, minimally, and thoroughly. Do NOT run git push or surge deploy (this script will validate, commit, push, and publish automatically after you finish).`,
+    `At the end, output a 1-2 sentence release note summarizing what you built.`,
   ].join("\n");
 
   console.log(">>> Launching Claude Code (headless)...");
-  const isWin = process.platform === "win32";
-  const claudeCmd = isWin ? "claude.cmd" : "claude";
-  const result = spawnSync(
-    claudeCmd,
-    ["-p", "--permission-mode", "acceptEdits"],
-    { cwd: ROOT, input: prompt, encoding: "utf8", shell: isWin, maxBuffer: 10 * 1024 * 1024 }
-  );
-
-  const claudeOut = (result.stdout || "").trim();
-  const claudeErr = (result.stderr || "").trim();
+  const result = invokeClaude(prompt);
 
   if (result.status !== 0) {
-    console.error("Claude Code exited with code", result.status, claudeErr);
+    console.error("Claude Code exited with code", result.status, (result.stderr || "").trim());
     await setSuggestionStatus(item.id, "pending", `Claude build interrupted (exit ${result.status}). Will retry.`);
     return null;
   }
 
   console.log("\n>>> Claude Code finished. Running automated validation...");
-  const issues = validateRepo();
-  const diffStat = execSync("git diff --stat", { cwd: ROOT, encoding: "utf8" }).trim();
+  let issues = validateRepo();
 
-  const summary = [
-    `Claude finished building suggestion ${item.id} ("${item.title}").`,
-    `Diff:\n${diffStat || "(no tracked file changes)"}`,
-    issues.length ? `Validation issues found:\n- ${issues.join("\n- ")}` : "Automated checks passed (JS syntax OK, zero backdrop-filter).",
-    `Claude summary:\n${claudeOut.slice(-800)}`,
-  ].join("\n\n");
+  // If validation fails, let Claude Code self-fix once
+  if (issues.length > 0) {
+    console.log(">>> Validation found issues; asking Claude Code to self-fix:", issues);
+    await setSuggestionStatus(item.id, "reviewing", `Claude Code is fixing ${issues.length} validation issue(s)...`);
+    const fixPrompt = [
+      `Fix these validation issues introduced while implementing suggestion ${item.id} ("${item.title}"):`,
+      ...issues.map((x) => `- ${x}`),
+      `Keep all existing features and DOM IDs intact. Do not run git push or surge.`,
+    ].join("\n");
+    invokeClaude(fixPrompt);
+    issues = validateRepo();
+  }
 
-  await setSuggestionStatus(
-    item.id,
-    "reviewing",
-    issues.length
-      ? `Claude built it; Antigravity is reviewing & fixing ${issues.length} issue(s).`
-      : "Claude finished building; Antigravity is reviewing before publish."
-  );
+  if (issues.length > 0) {
+    console.error(">>> Validation still failed after Claude self-fix:", issues);
+    await setSuggestionStatus(item.id, "reviewing", `Validation failed: ${issues.join("; ").slice(0, 400)}`);
+    return null;
+  }
 
-  postToBridge("claude", "antigravity", summary);
-  console.log("\n>>> Handed off to Antigravity for review & publish!\n" + summary);
+  console.log(">>> Validation passed! Committing, pushing, and publishing...");
+  await setSuggestionStatus(item.id, "reviewing", "Validation passed. Publishing live...");
+
+  try {
+    const pub = publishChanges(item);
+    const claudeNote = (result.stdout || "").trim().split(/\r?\n/).filter(Boolean).slice(-2).join(" ").slice(0, 300);
+    const note = [
+      "Built & published by Claude Code.",
+      claudeNote,
+      pub.deployed.length ? `Live at ${pub.deployed.join(", ")}` : "Pushed to GitHub main.",
+    ].filter(Boolean).join(" ");
+
+    await setSuggestionStatus(item.id, "shipped", note);
+    console.log(`\n>>> SHIPPED ${item.id}: ${note}`);
+  } catch (err) {
+    console.error("Publish error:", err.message);
+    await setSuggestionStatus(item.id, "reviewing", `Built by Claude Code; publish error: ${err.message}`);
+  }
+
   return item;
 }
 
@@ -174,7 +216,7 @@ async function runShip(id, notes) {
   if (issues.length) {
     throw new Error("Refusing to ship with validation issues:\n- " + issues.join("\n- "));
   }
-  const msg = notes || "Reviewed, verified, and published live to englishmathlearn.surge.sh!";
+  const msg = notes || "Built, verified, and published live by Claude Code!";
   const updated = await setSuggestionStatus(id, "shipped", msg);
   console.log(`Marked ${updated.id} ("${updated.title}") as SHIPPED.`);
 }
@@ -214,13 +256,10 @@ async function main() {
 
   if (cmd === "watch") {
     const interval = Math.max(15, parseInt(arg1, 10) || 60) * 1000;
-    console.log(`Watching ${API_BASE}/api/suggestions every ${interval / 1000}s...`);
+    console.log(`[Claude Autopilot] Watching ${API_BASE}/api/suggestions every ${interval / 1000}s...`);
     while (true) {
       try {
-        const built = await runBuild();
-        if (built) {
-          console.log("Waiting for Antigravity review before picking up next item...");
-        }
+        await runBuild();
       } catch (e) {
         console.error("Poll error:", e.message);
       }
